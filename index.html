@@ -1,410 +1,264 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>歩きスマホ自動検知システム - CYBER OS</title>
-  
-  <!-- MediaPipe (顔・姿勢認識) のライブラリを読み込み -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
-
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    
-    body {
-      font-family: 'Share Tech Mono', 'Consolas', monospace;
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      color: #0f172a;
-      transition: all 0.3s ease;
-      background-color: #f1f5f9;
-      background-image: 
-        radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.1) 0%, transparent 60%),
-        linear-gradient(rgba(14, 165, 233, 0.1) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(14, 165, 233, 0.1) 1px, transparent 1px);
-      background-size: 100% 100%, 20px 20px, 20px 20px;
-      overflow: hidden;
-      position: relative;
-    }
-
-    body::after {
-      content: " ";
-      display: block;
-      position: absolute;
-      top: 0; left: 0; bottom: 0; right: 0;
-      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.03) 50%);
-      background-size: 100% 4px;
-      z-index: 100;
-      pointer-events: none;
-    }
-
-    body.danger {
-      background-color: #ef4444 !important;
-      background-image: 
-        radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.2) 0%, transparent 70%),
-        linear-gradient(rgba(255, 255, 255, 0.2) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.2) 1px, transparent 1px) !important;
-      animation: pulse-bg 0.4s infinite alternate;
-    }
-    @keyframes pulse-bg {
-      0% { background-color: #ef4444; }
-      100% { background-color: #7f1d1d; }
-    }
-
-    header {
-      padding: 16px;
-      text-align: center;
-      background: rgba(255, 255, 255, 0.85);
-      backdrop-filter: blur(12px);
-      border-bottom: 2px solid #0284c7;
-      box-shadow: 0 4px 20px rgba(2, 132, 199, 0.2);
-      position: relative;
-      z-index: 10;
-    }
-    h1 { 
-      font-size: 1.1rem; 
-      letter-spacing: 0.15em;
-      color: #0f172a;
-      text-transform: uppercase;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-    }
-    h1::before {
-      content: '●';
-      color: #0ea5e9;
-      font-size: 0.8rem;
-      animation: blink 1s infinite;
-    }
-    @keyframes blink { 50% { opacity: 0; } }
-
-    main {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      gap: 20px;
-      text-align: center;
-      z-index: 10;
-    }
-
-    .video-container {
-      position: relative;
-      width: 190px;
-      height: 190px;
-      border-radius: 50%;
-      padding: 6px;
-      background: linear-gradient(135deg, #0ea5e9, #38bdf8, transparent);
-      box-shadow: 0 0 25px rgba(14, 165, 233, 0.4);
-    }
-    .video-inner {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      overflow: hidden;
-      background: #090d16;
-      position: relative;
-    }
-    video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
-    }
-
-    #status-card {
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(12px);
-      padding: 20px 24px;
-      width: 100%;
-      max-width: 340px;
-      border: 1px solid #38bdf8;
-      clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 0 15px rgba(56, 189, 248, 0.2);
-      position: relative;
-      transition: all 0.3s;
-    }
-    body.danger #status-card {
-      background: rgba(15, 23, 42, 0.95);
-      border-color: #f87171;
-      box-shadow: 0 0 30px rgba(239, 68, 68, 0.6);
-    }
-
-    #status-title { 
-      font-size: 1.3rem; 
-      font-weight: bold; 
-      margin-bottom: 8px; 
-      color: #0f172a; 
-      letter-spacing: 0.05em;
-    }
-    body.danger #status-title { color: #fca5a5; }
-
-    #status-detail { font-size: 0.85rem; color: #475569; font-weight: 500; }
-    body.danger #status-detail { color: #fecdd3; }
-
-    footer {
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(12px);
-      padding: 24px 20px;
-      border-top: 2px solid #0284c7;
-      border-top-left-radius: 20px;
-      border-top-right-radius: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      box-shadow: 0 -10px 30px rgba(2, 132, 199, 0.1);
-      z-index: 10;
-    }
-
-    .slider-group {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
-      font-size: 0.8rem;
-      color: #334155;
-    }
-    .slider-group label { 
-      display: flex; 
-      justify-content: space-between; 
-      width: 100%; 
-      font-weight: bold;
-      letter-spacing: 0.05em;
-    }
-    
-    input[type="range"] {
-      width: 100%;
-      height: 6px;
-      border-radius: 3px;
-      background: #e2e8f0;
-      outline: none;
-      accent-color: #0284c7;
-    }
-
-    button {
-      padding: 16px;
-      border: 1px solid #38bdf8;
-      background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-      color: white;
-      font-family: inherit;
-      font-weight: bold;
-      font-size: 1rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      cursor: pointer;
-      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-      box-shadow: 0 0 15px rgba(2, 132, 199, 0.4);
-      transition: all 0.2s ease;
-    }
-    button:hover {
-      background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
-      box-shadow: 0 0 25px rgba(14, 165, 233, 0.7);
-      transform: translateY(-1px);
-    }
-    button:active {
-      transform: translateY(1px);
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CYBER WALK 3D — 並木道シミュレーター</title>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:#0b1220;color:#f1f5f9;font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#0f1a2b;border-bottom:1px solid #1e3a5f;z-index:40}
+h1{font-size:.8rem;letter-spacing:.14em;font-weight:600;color:#cbd5e1}
+#score{font:700 1.3rem ui-monospace,Menlo,monospace;color:#38bdf8;transition:color .1s,transform .1s;font-variant-numeric:tabular-nums}
+body.lp #score{color:#fbbf24;transform:scale(1.1)}
+#stage{flex:1;position:relative;overflow:hidden;min-height:0;background:#7fb8e6}
+#cv{position:absolute;inset:0;width:100%;height:100%;transition:filter .2s}
+body.lp #cv{filter:blur(3px) saturate(.6) brightness(.8)}
+#blind{position:absolute;inset:0;pointer-events:none;z-index:20;opacity:0;transition:opacity .15s;background:radial-gradient(ellipse at 50% 58%,rgba(2,6,23,0) 16%,rgba(2,6,23,.93) 52%)}
+body.lp #blind{opacity:1}
+#vig{position:absolute;inset:0;pointer-events:none;z-index:10;background:radial-gradient(ellipse at 50% 50%,transparent 60%,rgba(0,0,0,.35))}
+#hud{position:absolute;top:8px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 10px;z-index:30;pointer-events:none}
+#acc{font:700 .7rem ui-monospace,Menlo,monospace;color:#e0f2fe;background:rgba(2,6,23,.55);padding:4px 8px;border-radius:6px}
+#lanes{display:flex;gap:6px}
+.ld{font-size:.62rem;padding:3px 8px;border-radius:5px;background:rgba(2,6,23,.55);color:#94a3b8;border:1px solid rgba(148,163,184,.3);transition:all .12s}
+.ld.on{background:#0284c7;color:#fff;border-color:#fff}
+#phone{position:absolute;left:50%;bottom:-370px;width:min(262px,72vw);height:345px;transform:translateX(-50%) rotate(-2deg);background:linear-gradient(160deg,#1b2433,#0a0f18);border:6px solid #2a3342;border-bottom:0;border-radius:36px 36px 0 0;box-shadow:0 -6px 40px rgba(56,189,248,.35);transition:bottom .18s cubic-bezier(.22,1,.36,1);z-index:25;overflow:hidden}
+body.lp #phone{bottom:0}
+#island{width:70px;height:18px;background:#000;border-radius:12px;margin:8px auto 0}
+.scr{height:100%;padding:8px 10px;background:radial-gradient(circle at 30% 0,#3b4f7a,#1b2540 55%,#0d1220)}
+#clk{text-align:center;font-size:2.4rem;font-weight:300;letter-spacing:.02em}
+#dt{text-align:center;font-size:.7rem;color:#cbd5e1;margin-bottom:6px}
+#spd{text-align:center;font:700 .62rem ui-monospace,monospace;color:#7dd3fc;margin-bottom:6px}
+#nc{display:flex;flex-direction:column;gap:5px}
+.n{display:flex;gap:7px;align-items:center;background:rgba(245,248,252,.93);color:#0f172a;border-radius:13px;padding:6px 8px;cursor:pointer;animation:pop .16s ease-out;line-height:1.25;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.n:active{transform:scale(.96)}
+.n i{flex:none;width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:1rem}
+.n b{display:block;font-size:.7rem}
+.n em{display:block;font-style:normal;font-size:.62rem;color:#b45309;font-weight:700}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+#panel{padding:10px 14px;background:#0f1a2b;border-top:1px solid #1e3a5f;display:flex;flex-direction:column;gap:8px;z-index:40}
+#mb{text-align:center;padding:7px;border:1px solid #1e3a5f;border-radius:8px;background:#0b1424;transition:background .15s}
+body.lp #mb{background:#3a2a08;border-color:#f59e0b}
+#ms{font-size:.68rem;font-weight:700;color:#38bdf8}
+#mt{font-size:.78rem;font-weight:600}
+.ctl{display:flex;gap:8px;max-width:600px;width:100%;margin:0 auto}
+button{flex:1;padding:14px 6px;border:1px solid #38bdf8;background:#0369a1;color:#fff;font:700 .85rem inherit;font-family:inherit;border-radius:8px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96)}
+#pb{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#fbbf24}
+#pb.on{background:linear-gradient(135deg,#ef4444,#b91c1c);border-color:#fca5a5}
+#ov{position:absolute;inset:0;background:rgba(8,13,25,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;z-index:50;gap:14px}
+#ov h2{color:#38bdf8;font-size:1.25rem}#ov{overflow:auto}#tleft{font:700 1rem ui-monospace,Menlo,monospace;color:#e2e8f0}#tleft.low{color:#ef4444}#warn{position:absolute;top:44px;left:50%;transform:translateX(-50%);z-index:30;padding:5px 14px;border-radius:8px;background:rgba(220,38,38,.88);font-weight:700;font-size:.8rem;opacity:0;transition:opacity .1s;pointer-events:none;white-space:nowrap}@media(max-width:480px){button{font-size:.72rem;padding:12px 2px}}
+#ov p{font-size:.85rem;line-height:1.6;max-width:420px;color:#e2e8f0}
+</style>
 </head>
 <body>
-
-  <header>
-    <h1>Anti-Cell Phone Walking App / AI MONITOR</h1>
-  </header>
-
-  <main>
-    <div class="video-container">
-      <div class="video-inner">
-        <video id="webcam" playsinline muted></video>
-      </div>
-    </div>
-
-    <div id="status-card">
-      <div id="status-title">SAFE / 安全</div>
-      <div id="status-detail">システムを開始してください</div>
-    </div>
-  </main>
-
-  <footer>
-    <button id="start-btn">▶ START SYSTEM</button>
-
-    <div class="slider-group">
-      <label>
-        <span>SENSITIVITY (顔下向き感度):</span>
-        <span id="cam-val">0.05</span>
-      </label>
-      <input type="range" id="cam-threshold" min="0.01" max="0.15" step="0.01" value="0.05">
-    </div>
-
-    <div class="slider-group">
-      <label>
-        <span>MOTION SENSOR (歩行揺れ高感度化):</span>
-        <span id="motion-val">1.0</span>
-      </label>
-      <input type="range" id="motion-threshold" min="0.2" max="5.0" step="0.1" value="1.0">
-    </div>
-  </footer>
-
-  <script>
-    let isLookingDown = false;
-    let isWalking = false;
-    let audioCtx = null;
-    let lastAccel = { x: 0, y: 0, z: 0 };
-    let lastWalkingTime = 0;
-
-    const body = document.body;
-    const video = document.getElementById('webcam');
-    const statusTitle = document.getElementById('status-title');
-    const statusDetail = document.getElementById('status-detail');
-    const startBtn = document.getElementById('start-btn');
-
-    const camThresholdInput = document.getElementById('cam-threshold');
-    const motionThresholdInput = document.getElementById('motion-threshold');
-    const camValDisplay = document.getElementById('cam-val');
-    const motionValDisplay = document.getElementById('motion-val');
-
-    camThresholdInput.addEventListener('input', (e) => camValDisplay.textContent = e.target.value);
-    motionThresholdInput.addEventListener('input', (e) => motionValDisplay.textContent = e.target.value);
-
-    // --- 1. アプリ起動処理 ---
-    startBtn.addEventListener('click', async () => {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      initFaceMesh();
-
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        const permission = await DeviceMotionEvent.requestPermission();
-        if (permission === 'granted') {
-          window.addEventListener('devicemotion', handleMotion);
-        }
-      } else {
-        window.addEventListener('devicemotion', handleMotion);
-      }
-
-      startBtn.style.display = 'none';
-    });
-
-    // --- 2. MediaPipe Face Mesh（顔認識AI） ---
-    function initFaceMesh() {
-      const faceMesh = new FaceMesh({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
-      });
-
-      faceMesh.setOptions({
-        maxNumFaces: 1,
-        refineLandmarks: true,
-        minDetectionConfidence: 0.5,
-        minTrackingConfidence: 0.5
-      });
-
-      faceMesh.onResults(onFaceResults);
-
-      const camera = new Camera(video, {
-        onFrame: async () => {
-          await faceMesh.send({ image: video });
-        },
-        width: 320,
-        height: 240
-      });
-      camera.start();
-    }
-
-    // 顔特徴点の解析処理（中心判定を追加！）
-    function onFaceResults(results) {
-      if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
-        isLookingDown = false;
-        updateState();
-        return;
-      }
-
-      const landmarks = results.multiFaceLandmarks[0];
-      const noseX = landmarks[1].x; // 鼻先のX座標 (0.0〜1.0)
-      const noseY = landmarks[1].y; // 鼻先のY座標 (0.0〜1.0)
-      const chinY = landmarks[152].y;
-
-      // ★追加：顔の中心度合い（画面中央 X:0.3〜0.7, Y:0.2〜0.8 の枠内にあるか）
-      const isCentered = (noseX >= 0.3 && noseX <= 0.7) && (noseY >= 0.2 && noseY <= 0.8);
-
-      const faceDiff = chinY - noseY;
-      const threshold = parseFloat(camThresholdInput.value);
-      
-      // 俯いていて、かつ「顔が画面中央にあるとき」だけ下向き操作とみなす
-      isLookingDown = (faceDiff < (0.25 - threshold)) && isCentered;
-      updateState();
-    }
-
-    // --- 3. 加速度センサー処理 ---
-    function handleMotion(event) {
-      const accel = event.accelerationIncludingGravity;
-      if (!accel) return;
-
-      const deltaX = Math.abs((accel.x || 0) - lastAccel.x);
-      const deltaY = Math.abs((accel.y || 0) - lastAccel.y);
-      const deltaZ = Math.abs((accel.z || 0) - lastAccel.z);
-      lastAccel = { x: accel.x || 0, y: accel.y || 0, z: accel.z || 0 };
-
-      const totalDelta = deltaX + deltaY + deltaZ;
-      const threshold = parseFloat(motionThresholdInput.value);
-      const now = Date.now();
-
-      if (totalDelta > threshold) {
-        lastWalkingTime = now;
-      }
-
-      const delayTime = 2000;
-      isWalking = (now - lastWalkingTime) < delayTime;
-
-      updateState();
-    }
-
-    // --- 4. 判定と警告機能 ---
-    function updateState() {
-      if (isLookingDown && isWalking) {
-        body.className = 'danger';
-        statusTitle.textContent = '⚠DANGER / 歩きスマホ⚠';
-        statusDetail.textContent = '顔が中央で下を向いた状態で移動しています！';
-
-        playAlertSound();
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-      } else {
-        body.className = '';
-        statusTitle.textContent = 'SAFE / 安全';
-        
-        if (isWalking && !isLookingDown) {
-          statusDetail.textContent = '前を向いて歩行中（または画面枠外）';
-        } else if (!isWalking && isLookingDown) {
-          statusDetail.textContent = '立ち止まって操作しています';
-        } else {
-          statusDetail.textContent = '周囲の安全が確保されています';
-        }
-      }
-    }
-
-    let lastSoundTime = 0;
-    function playAlertSound() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      if (now - lastSoundTime < 0.5) return;
-      lastSoundTime = now;
-
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(880, now);
-      gain.gain.setValueAtTime(0.1, now);
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.3);
-    }
-  </script>
+<header><h1>CYBER WALK 3D // 並木道</h1><div id="tleft">⏱ 60</div><div id="score">SCORE: 0</div></header>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="vig"></div>
+  <div id="blind"></div>
+  <div id="hud"><div id="acc">SPEED x1.0</div><div id="lanes"><div class="ld" id="d0">◀ LEFT</div><div class="ld on" id="d1">CENTER</div><div class="ld" id="d2">RIGHT ▶</div></div><div style="width:70px"></div></div>
+  <div id="warn">⚠ 巨大コーン！ JUMP！</div><div id="phone"><div id="island"></div><div class="scr"><div id="clk">12:34</div><div id="dt">11月18日 水曜日</div><div id="spd"></div><div id="nc"></div></div></div>
+  <div id="ov">
+    <h2>CYBER WALK 3D — 並木道シミュレーター</h2>
+    <p>「📱 スマホ操作」で歩きスマホON。通知をタップすると <b style="color:#fbbf24">+10万〜+50万 PTS</b>。ただし同じ見た目で紛れ込む <b style="color:#fca5a5">「💼 店長からの連絡（スコア ÷ 2）」</b> に注意！<br>制限時間は<b>1分</b>。<b style="color:#fca5a5">障害物にぶつかるとスコアは0！</b>時々現れる<b style="color:#fdba74">巨大コーンの壁</b>（3レーン全部）は<b>ジャンプ</b>で飛び越えろ！<br>前を見て歩くと <b style="color:#86efac">安全ボーナス</b>（連続で最大x5）と障害物の回避ボーナスが貯まります。<br>スマホを見ている間は安全ボーナスがリセットされ、視界も狭まり、前方の車・自転車・歩行者・犬・コーンに気づけません。<br><span style="color:#94a3b8;font-size:.75rem">キーボード: ← → 移動 / Space・↑ ジャンプ / ↓・P スマホ切替</span></p>
+    <div id="rk"></div><button id="go" style="flex:none;padding:14px 36px;font-size:1.05rem">▶ START WALK</button>
+  </div>
+</div>
+<div id="panel">
+  <div id="mb"><div id="ms">📱 SMARTPHONE MODE: OFF</div><div id="mt">「📱 スマホ操作」をタップして歩きスマホ開始！</div></div>
+  <div class="ctl"><button id="lb">◀ 左へ</button><button id="jb" style="background:#15803d;border-color:#86efac">⤒ JUMP</button><button id="pb">📱 スマホ操作</button><button id="rb">右へ ▶</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),c=cv.getContext('2d'),stage=$('stage'),sc=$('score'),ov=$('ov'),nc=$('nc'),acc=$('acc'),ms=$('ms'),mt=$('mt'),pb=$('pb'),spd=$('spd');
+const LW=2.6,CAMH=1.6,NEAR=1.5;
+let W=0,H=0,F=0,hz=0,cxv=0,lane=1,camX=0,score=0,hold=0,playing=false,phone=false,objs=[],dist=0,tm=0,nextSp=40,notifT=0,best=0,pitch=0,flash=0,last=0,safeT=0,tP=0,tAll=0,tLeft=60,jy=0,jv=0;
+const h=n=>{n=Math.imul(n^n>>>15,2246822519);n=Math.imul(n^n>>>13,3266489917);return((n^n>>>16)>>>0)/4294967296};
+function resize(){const d=Math.min(devicePixelRatio||1,2),r=stage.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;c.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(resize).observe(stage);
+const P=(x,y,z)=>[W/2+(x-cxv)*F/z,hz+(CAMH+jy-y)*F/z];
+const quad=(p,col)=>{c.fillStyle=col;c.beginPath();p.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.closePath();c.fill()};
+const strip=(x0,x1,z0,z1,col)=>quad([P(x0,0,z0),P(x1,0,z0),P(x1,0,z1),P(x0,0,z1)],col);
+const fog=z=>Math.max(0,Math.min(1,1.35-z/210));
+function cloud(x,y,k){c.fillStyle='rgba(255,255,255,.5)';k*=H/650;[[0,0,60,16],[-30,4,40,12],[34,5,44,12],[10,-9,36,14]].forEach(([a,b,rx,ry])=>{c.beginPath();c.ellipse(x+a*k,y+b*k,rx*k,ry*k,0,0,7);c.fill()})}
+function sky(){
+  let g=c.createLinearGradient(0,0,0,hz);g.addColorStop(0,'#2b64a8');g.addColorStop(.65,'#7fb8e6');g.addColorStop(1,'#d6e8f3');
+  c.fillStyle=g;c.fillRect(0,0,W,hz+2);
+  const sx=W*.7-cxv*6,sy=hz*.5;g=c.createRadialGradient(sx,sy,0,sx,sy,W*.4);
+  g.addColorStop(0,'rgba(255,250,225,.95)');g.addColorStop(.06,'rgba(255,244,200,.55)');g.addColorStop(1,'rgba(255,244,200,0)');
+  c.fillStyle=g;c.fillRect(0,0,W,hz+2);
+  for(let i=0;i<6;i++){const x=((i*W*.33+tm*(5+i*2.5))%(W+360))-180;cloud(x-cxv*4,hz*(.1+(.13*i)%.7),.7+h(i)*.8)}
+  c.fillStyle='#8aa6c0';c.beginPath();c.moveTo(0,hz);
+  for(let x=0;x<=W+10;x+=10){const u=x+cxv*10;c.lineTo(x,hz-(26+22*Math.sin(u*.006+1)+12*Math.sin(u*.017))*H/650)}
+  c.lineTo(W,hz);c.fill();
+  const off=cxv*14,b=Math.floor(off/26);c.fillStyle='#9eb2c6';
+  for(let j=-1;j<W/26+2;j++){const u=b+j,bh=(h(u)<.5?6:14+h(u+5)*30)*H/650;c.fillRect(j*26-(off-b*26),hz-bh,22,bh)}
+  g=c.createLinearGradient(0,hz,0,H);g.addColorStop(0,'#7da05a');g.addColorStop(1,'#3a6228');
+  c.fillStyle=g;c.fillRect(0,hz,W,H-hz+2);
+}
+function buildings(){
+  const pal=['#c9b8a6','#a9b7c6','#d8d2c4','#b5a79a','#9fb0a0'],sp=34,b0=Math.floor(dist/sp);
+  for(let k=10;k>=0;k--)for(const s of[-1,1]){
+    const i=b0+k,zs=i*sp-dist,z0=Math.max(NEAR,zs),z1=zs+26;
+    if(z1<=NEAR||z0>300)continue;
+    const r=h(i*7+s*3+11),hh=7+r*16,x=s*(10.5+h(i+99)*2);
+    c.globalAlpha=fog(z0);
+    quad([P(x,0,z0),P(x,hh,z0),P(x,hh,z1),P(x,0,z1)],pal[Math.floor(r*5)]);
+    quad([P(x,hh-.5,z0),P(x,hh,z0),P(x,hh,z1),P(x,hh-.5,z1)],'rgba(0,0,0,.25)');
+    for(let j=0;j<5;j++){const za=zs+2.5+j*4.6;if(za<NEAR)continue;
+      for(let m=0;2+m*3.2<hh-2;m++){const y=2+m*3.2;
+        quad([P(x,y,za),P(x,y+1.6,za),P(x,y+1.6,za+2.4),P(x,y,za+2.4)],h(i*31+j*7+m)>.8?'rgba(255,225,140,.85)':'rgba(35,60,90,.7)')}}
+  }
+  c.globalAlpha=1;
+}
+function road(){
+  for(const s of[-1,1]){const x=s*6.9;
+    quad([P(x,0,NEAR),P(x,1.1,NEAR),P(x,1.1,300),P(x,0,300)],'#8b9096');
+    quad([P(x-s*.25,1.1,NEAR),P(x+s*.25,1.1,NEAR),P(x+s*.25,1.1,300),P(x-s*.25,1.1,300)],'#b8bcc0')}
+  strip(-6.6,-4.15,NEAR,300,'#b9b3a8');strip(4.15,6.6,NEAR,300,'#b9b3a8');
+  strip(-4.15,-3.9,NEAR,300,'#d9d5cc');strip(3.9,4.15,NEAR,300,'#d9d5cc');
+  for(let k=0;k<70;k++){const z=Math.max(NEAR,k*1.5-(dist%1.5));strip(4.15,6.6,z,z*1.012,'rgba(0,0,0,.13)');strip(-6.6,-4.15,z,z*1.012,'rgba(0,0,0,.13)')}
+  const g=c.createLinearGradient(0,hz,0,H);g.addColorStop(0,'#8a95a1');g.addColorStop(.35,'#59616b');g.addColorStop(1,'#2d333a');
+  quad([P(-3.9,0,NEAR),P(3.9,0,NEAR),P(3.9,0,300),P(-3.9,0,300)],g);
+  for(let l=-1;l<=1;l++){const m=l*LW;strip(m-1,m-.5,NEAR,300,'rgba(0,0,0,.1)');strip(m+.5,m+1,NEAR,300,'rgba(0,0,0,.1)')}
+  strip(-3.7,-3.58,NEAR,300,'rgba(255,255,255,.9)');strip(3.58,3.7,NEAR,300,'rgba(255,255,255,.9)');
+  for(let k=0;k<50;k++){let z0=k*6-(dist%6);const z1=z0+2.6;if(z1<NEAR)continue;z0=Math.max(z0,NEAR);
+    for(const x of[-1.3,1.3])strip(x-.07,x+.07,z0,z1,'rgba(255,255,255,.9)')}
+  const f=c.createLinearGradient(0,hz-H*.05,0,hz+H*.16);f.addColorStop(0,'rgba(214,232,243,0)');f.addColorStop(.3,'rgba(214,232,243,.85)');f.addColorStop(1,'rgba(214,232,243,0)');
+  c.fillStyle=f;c.fillRect(0,hz-H*.05,W,H*.21);
+}
+function tree(x,z,r){
+  const[bx,by]=P(x,0,z),s=F/z;c.globalAlpha=fog(z);
+  c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.ellipse(bx+s*.5,by,s*1.7,s*.35,0,0,7);c.fill();
+  c.fillStyle='#4a3626';c.fillRect(bx-s*.17,by-s*2.6,s*.34,s*2.6);
+  const rad=(1.5+r*.8)*.6,cy=by-(3.9+r*.8)*s;
+  [['#2f5d27',-.9,.3,1],['#2f5d27',.9,.4,.95],['#3d7a31',0,-.5,1.1],['#3d7a31',-.5,.9,.85],['#4f9440',.5,.8,.8],['#4f9440',0,-1.2,.85]].forEach(([col,ox,oy,k])=>{
+    c.fillStyle=col;c.beginPath();c.arc(bx+ox*rad*s,cy+oy*rad*s,k*rad*s*1.35,0,7);c.fill()});
+  c.fillStyle='rgba(180,230,140,.35)';c.beginPath();c.arc(bx-rad*s*.5,cy-rad*s*1.1,rad*s*.8,0,7);c.fill();
+}
+function lamp(x,z,sd){
+  const[bx,by]=P(x,0,z),s=F/z;c.globalAlpha=fog(z);
+  c.strokeStyle='#59626e';c.lineWidth=Math.max(1,s*.11);c.lineCap='round';
+  c.beginPath();c.moveTo(bx,by);c.lineTo(bx,by-6.5*s);c.lineTo(bx-sd*1.6*s,by-6.7*s);c.stroke();
+  c.fillStyle='#f5f1d8';c.fillRect(bx-sd*1.6*s-s*.3,by-6.75*s,s*.6,s*.14);
+}
+function drawObj(o){
+  const z=o.z,s=F/z,[x,y]=P(o.x,0,z);c.globalAlpha=fog(z);
+  c.fillStyle='rgba(0,0,0,.32)';c.beginPath();c.ellipse(x,y,s*(o.t=='car'?1.1:.6),s*.18,0,0,7);c.fill();
+  const R=(a,b,w,hh,col,r)=>{c.fillStyle=col;c.beginPath();c.roundRect(x+a*s,y-(b+hh)*s,w*s,hh*s,(r||0)*s);c.fill()};
+  const C=(a,b,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x+a*s,y-b*s,r*s,0,7);c.fill()};
+  if(o.t=='wall'){for(const k of[-LW,0,LW]){const[bx,by]=P(k,0,z);c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(bx,by,s*1.3,s*.22,0,0,7);c.fill();c.fillStyle='#f97316';c.beginPath();c.moveTo(bx-1.15*s,by-.1*s);c.lineTo(bx+1.15*s,by-.1*s);c.lineTo(bx,by-1.0*s);c.closePath();c.fill();c.fillStyle='#fff';c.beginPath();c.moveTo(bx-.83*s,by-.35*s);c.lineTo(bx+.83*s,by-.35*s);c.lineTo(bx+.51*s,by-.6*s);c.lineTo(bx-.51*s,by-.6*s);c.closePath();c.fill();c.fillStyle='#222';c.fillRect(bx-1.3*s,by-.12*s,2.6*s,.14*s)}}else if(o.t=='car'){
+    R(-.85,0,.25,.35,'#111');R(.6,0,.25,.35,'#111');
+    R(-.9,.25,1.8,.75,o.col,.15);R(-.72,.95,1.44,.6,o.col,.25);R(-.6,1.02,1.2,.42,'#1c2733',.1);
+    R(-.95,.15,1.9,.2,'#222',.05);R(-.38,.4,.76,.2,'#0b0b0b',.05);R(-.22,.2,.44,.14,'#e5e7eb');
+    C(-.65,.6,.16,'#fff7d6');C(.65,.6,.16,'#fff7d6');
+  }else if(o.t=='bike'){
+    R(-.06,0,.12,.8,'#111',.05);R(-.38,.92,.76,.06,'#222');R(-.2,.3,.4,.55,'#334155',.05);
+    R(-.24,.8,.48,.65,o.col,.12);C(0,1.62,.15,'#e0b48f');c.fillStyle='#e11d48';c.beginPath();c.arc(x,y-1.66*s,.17*s,Math.PI,0);c.fill();
+  }else if(o.t=='ped'){
+    R(-.18,0,.15,.9,'#1f2937',.04);R(.03,0,.15,.9,'#1f2937',.04);R(-.26,.85,.52,.68,o.col,.12);
+    R(-.34,.9,.1,.55,o.col,.05);R(.24,.9,.1,.55,o.col,.05);C(0,1.68,.15,'#e0b48f');c.fillStyle='#2b1d12';c.beginPath();c.arc(x,y-1.7*s,.16*s,Math.PI,0);c.fill();
+  }else if(o.t=='cone'){
+    c.fillStyle='#f97316';c.beginPath();c.moveTo(x-.3*s,y-.07*s);c.lineTo(x+.3*s,y-.07*s);c.lineTo(x,y-.85*s);c.closePath();c.fill();
+    R(-.2,.3,.4,.1,'#fff');R(-.38,0,.76,.08,'#222',.02);
+  }else{
+    R(-.2,0,.08,.3,'#7c4a0a');R(.12,0,.08,.3,'#7c4a0a');R(-.22,.2,.44,.32,'#a16207',.14);
+    C(0,.62,.17,'#b4750f');R(-.24,.6,.1,.22,'#6b3f08',.04);R(.14,.6,.1,.22,'#6b3f08',.04);C(0,.57,.04,'#111');
+  }
+}
+function render(){
+  F=H*.8;
+  const bob=playing?Math.sin(dist*2.2)*H*.006*(1-.6*pitch):0;
+  hz=H*(.42-.2*pitch)+bob+(flash>0?(Math.random()-.5)*H*.04*flash:0);
+  cxv=camX+(playing?Math.sin(dist*1.1)*.05:0);
+  sky();buildings();road();
+  const it=[],b=Math.floor(dist/12);
+  for(let k=0;k<20;k++){const i=b+k,z=i*12-dist;if(z<2)continue;for(const s of[-1,1])it.push({z,f:()=>tree(s*5.9,z,h(i*2+(s>0?1:0)))})}
+  const lb=Math.floor(dist/24);
+  for(let k=0;k<10;k++){const z=(lb+k)*24+6-dist;if(z<2)continue;for(const s of[-1,1])it.push({z,f:()=>lamp(s*4.5,z,s)})}
+  objs.forEach(o=>it.push({z:o.z,f:()=>drawObj(o)}));
+  it.sort((a,b)=>b.z-a.z);it.forEach(o=>{c.globalAlpha=1;o.f()});c.globalAlpha=1;
+  if(flash>0){c.fillStyle=`rgba(255,255,255,${Math.min(1,flash)})`;c.fillRect(0,0,W,H)}
+}
+function setScore(){sc.textContent='SCORE: '+Math.floor(score).toLocaleString()}
+function setLane(){camTarget();for(let i=0;i<3;i++)$('d'+i).classList.toggle('on',i===lane)}
+function camTarget(){}
+function setPhone(on){
+  if(!playing&&on)return;phone=on;document.body.classList.toggle('lp',on);pb.classList.toggle('on',on);
+  if(on){pb.textContent='👀 前を見る';ms.textContent='⚠ 歩きスマホ中 (ON) - 視界喪失！';ms.style.color='#fbbf24';mt.textContent='通知の文字をよく見て「÷ 2」を避けろ！'}
+  else{hold=0;acc.textContent='SPEED x1.0';spd.textContent='';pb.textContent='📱 スマホ操作';nc.innerHTML='';ms.textContent='📱 SMARTPHONE MODE: OFF';ms.style.color='#38bdf8';mt.textContent='前方確認中：前を見続けるほど安全ボーナスUP！'}
+}
+function notif(){
+  if(!phone||nc.children.length>=5)return;
+  const trap=Math.random()<.28,d=document.createElement('div');d.className='n';
+  const L=[['💬','友達','新着メッセージが届きました',100000,'#22c55e'],['🔥','SNS','あなたの投稿がトレンド入り！',250000,'#ef4444'],['💎','プレミアム','限定報酬が届きました！',500000,'#a855f7'],['🎉','ボーナス','スペシャルボーナス獲得！',300000,'#f59e0b']];
+  const it=L[Math.floor(Math.random()*4)];
+  if(trap)d.innerHTML='<i style="background:#64748b">💼</i><div><b>店長からの連絡</b>「急ぎでシフト代われる？」<em>▶ タップで スコア ÷ 2 !</em></div>';
+  else d.innerHTML=`<i style="background:${it[4]}">${it[0]}</i><div><b>${it[1]}</b>${it[2]}<em>▶ タップで +${it[3].toLocaleString()} PTS!</em></div>`;
+  d.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(!playing||!phone)return;
+    if(trap){score=Math.floor(score/2);sc.style.color='#ef4444';setTimeout(()=>sc.style.color='',400)}else score+=it[3];
+    setScore();d.remove()});
+  nc.appendChild(d);setTimeout(()=>d.remove(),4500);
+}
+function addObs(){
+  if(Math.random()<.16&&tLeft<55){objs.push({t:'wall',x:0,z:110,v:0});return}
+  const l=Math.floor(Math.random()*3),r=Math.random(),t=r<.3?'car':r<.5?'bike':r<.7?'ped':r<.85?'cone':'dog';
+  objs.push({t,x:(l-1)*LW,z:110,v:t=='car'?5+Math.random()*4:t=='bike'?2:t=='ped'?-1:0,col:['#b91c1c','#1d4ed8','#e5e7eb','#111827','#15803d','#f59e0b'][Math.floor(Math.random()*6)]});
+}
+const safeM=()=>1+Math.min(4,safeT/6);
+function step(dt){
+  const f=dt*60;let mult=1;tAll+=dt;tLeft-=dt;tEl.textContent='⏱ '+Math.max(0,Math.ceil(tLeft));tEl.classList.toggle('low',tLeft<10);if(tLeft<=0){end('time');return}
+  if(phone){
+    hold+=f;tP+=dt;safeT=0;let gain=.5,txt='x1.0';
+    if(hold>45){const a=Math.pow((hold-45)/15,2.3);gain=2+a*8;mult=1+Math.min(a,40)*.025;txt='x'+(1+a).toFixed(1)+' 🔥HYPER!'}
+    score+=gain*f;setScore();acc.textContent='ACCEL '+txt;spd.textContent='ACCEL '+txt;
+    notifT+=dt;if(notifT>.9+Math.random()*1){notifT=0;notif()}
+  }
+  if(!phone){safeT+=dt;score+=60000*safeM()*dt;setScore();acc.textContent='SAFE BONUS x'+safeM().toFixed(1)}
+  const speed=9*mult;dist+=speed*dt;
+  camX+=((lane-1)*LW-camX)*Math.min(1,dt*10);if(jv!=0||jy>0){jv-=25.68*dt;jy+=jv*dt;if(jy<=0){jy=0;jv=0}}const wn=!phone&&objs.some(o=>o.t=='wall'&&o.z<50&&o.z>3);wEl.style.opacity=wn?1:0;
+  pitch+=((phone?1:0)-pitch)*Math.min(1,dt*9);
+  nextSp-=speed*dt;if(nextSp<=0){nextSp=20+Math.random()*12;addObs()}
+  for(let i=objs.length-1;i>=0;i--){
+    const o=objs[i];o.z-=(speed+o.v)*dt;
+    if(o.t=='wall'){if(o.z<2.2&&jy<1.0){end('crash');return}}else if(o.z<3.2&&Math.abs(camX-o.x)<(o.t=='car'?.95:.4)+.4){end('crash');return}
+    if(o.z<1.7){if(!phone){score+=(o.t=='wall'?120000:50000)*safeM();setScore()}objs.splice(i,1)}
+  }
+}
+const tEl=document.getElementById('tleft'),wEl=document.getElementById('warn');
+let memRank=[];const RK='cw3d-rank';
+function loadRank(){try{const v=JSON.parse(localStorage.getItem(RK));if(Array.isArray(v))return v}catch(e){}return memRank}
+function saveRank(){if(Math.floor(score)<1)return -1;const a=loadRank().slice(),e={s:Math.floor(score),d:new Date().toLocaleDateString('ja-JP')};a.push(e);a.sort((x,y)=>y.s-x.s);const t=a.slice(0,5);memRank=t;try{localStorage.setItem(RK,JSON.stringify(t))}catch(err){}return t.indexOf(e)}
+const rankBest=()=>{const a=loadRank();return a.length?a[0].s.toLocaleString():0};
+function rankHTML(hi){const a=loadRank();let r='<div style="font-size:.78rem;min-width:240px;background:rgba(2,6,23,.55);border:1px solid #1e3a5f;border-radius:10px;padding:8px 12px"><div style="font-weight:700;color:#fbbf24;margin-bottom:4px">🏆 ランキング TOP5</div>';if(!a.length)r+='<div style="color:#94a3b8">まだ記録がありません</div>';a.forEach((e,i)=>{r+=`<div style="display:flex;justify-content:space-between;gap:14px;padding:1px 0;${i==hi?'color:#86efac;font-weight:700':''}"><span>${['🥇','🥈','🥉','4位','5位'][i]}</span><span>${e.s.toLocaleString()}</span><span style="color:#64748b">${e.d}</span></div>`});return r+'</div>'}
+function jump(){if(playing&&jy==0&&jv==0)jv=11.56}
+function end(kind){
+  playing=false;flash=kind=='crash'?1:0;setPhone(false);wEl.style.opacity=0;const lost=Math.floor(score);if(kind=='crash'){score=0;setScore()}const ri=saveRank();
+  setTimeout(()=>{ov.style.display='flex';ov.innerHTML=`${kind=='time'?'<h2 style="color:#22c55e;font-size:1.5rem">⏱ TIME UP / 1分間歩ききった！</h2>':'<h2 style="color:#ef4444;font-size:1.5rem">💥 CRASH / 衝突事故発生！</h2>'}<p style="font-size:1.3rem">最終スコア: <b style="color:#fbbf24">${Math.floor(score).toLocaleString()}</b></p><p style="font-size:.8rem;color:#94a3b8">BEST: ${rankBest()} ／ 前を見ていた時間 ${Math.round((1-tP/Math.max(tAll,.01))*100)}%</p><p style="color:#cbd5e1">${kind=='time'?'前を見て安全に歩ききれましたか？':'衝突でスコア '+lost.toLocaleString()+' が0になりました。通知の金額や「÷ 2」を読み分けるために画面に集中した瞬間、迫る危険に気づけませんでした。'}</p>${rankHTML(ri)}<button id="go2" style="flex:none;padding:14px 36px;font-size:1.05rem">↻ RETRY</button>`;$('go2').onclick=start},550);
+}
+function start(){
+  ov.style.display='none';score=0;hold=0;safeT=0;tP=0;tAll=0;tLeft=60;jy=0;jv=0;tEl.textContent='⏱ 60';tEl.classList.remove('low');objs=[];nextSp=40;lane=1;camX=0;pitch=0;flash=0;setScore();setLane();playing=true;setPhone(false);
+}
+function frame(t){
+  requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000||0);last=t;tm+=dt;
+  if(playing)step(dt);else{dist+=dt*4;pitch*=.9}
+  if(flash>0)flash-=dt*2;
+  if(W)render();
+}
+$('go').onclick=start;$('jb').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+const mv=d=>{if(!playing)return;lane=Math.max(0,Math.min(2,lane+d));setLane()};
+$('lb').addEventListener('pointerdown',e=>{e.preventDefault();mv(-1)});
+$('rb').addEventListener('pointerdown',e=>{e.preventDefault();mv(1)});
+pb.addEventListener('pointerdown',e=>{e.preventDefault();if(playing)setPhone(!phone)});
+addEventListener('keydown',e=>{
+  if(e.key=='ArrowLeft'||e.key=='a')mv(-1);else if(e.key=='ArrowRight'||e.key=='d')mv(1);
+  else if(e.key==' '||e.key=='ArrowUp'||e.key=='w'){e.preventDefault();jump()}else if(e.key=='ArrowDown'||e.key=='p'||e.key=='s'){e.preventDefault();if(playing)setPhone(!phone)}
+  else if(e.key=='Enter'&&!playing)start();
+});
+$('rk').innerHTML=rankHTML(-1);resize();requestAnimationFrame(frame);
+</script>
 </body>
 </html>
